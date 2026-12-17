@@ -17,6 +17,18 @@ export type ProviderCatalogItem = {
 
 export const AI_PROVIDERS: ProviderCatalogItem[] = [
   {
+    id: 'antigravity',
+    name: 'Antigravity',
+    brand: 'Google',
+    logo: '/providers/antigravity.png',
+    blurbKey: 'settings.ai.provider.antigravity.blurb',
+    cliPlaceholder: 'agy',
+    modelPlaceholder: 'gemini-3.8-flash-high',
+    // OAuth Google: Abrir login → colar código no app → Verificar.
+    auth: 'browser',
+    authHelpKey: 'settings.ai.auth.antigravity',
+  },
+  {
     id: 'claude-code',
     name: 'Claude Code',
     brand: 'Anthropic',
@@ -70,7 +82,18 @@ export const OPENCODE_MODELS: AiModelOption[] = [
   },
 ]
 
+/** Modelos do Antigravity (`agy models` — aliases estáveis). */
+export const ANTIGRAVITY_MODELS: AiModelOption[] = [
+  { value: 'gemini-3.8-flash-high', label: 'Gemini 3.8 Flash (High)', provider: 'google' },
+  { value: 'gemini-3.8-flash-medium', label: 'Gemini 3.8 Flash (Medium)', provider: 'google' },
+  { value: 'gemini-3.8-flash-low', label: 'Gemini 3.8 Flash (Low)', provider: 'google' },
+  { value: 'claude-sonnet-4-6', label: 'Claude Sonnet 4.6', provider: 'anthropic' },
+  { value: 'claude-opus-4-6-thinking', label: 'Claude Opus 4.6 (Thinking)', provider: 'anthropic' },
+  { value: 'gpt-oss-120b-medium', label: 'GPT-OSS 120B (Medium)', provider: 'openai' },
+]
+
 export function fallbackModelsForProvider(provider: AiProvider | null | undefined) {
+  if (provider === 'antigravity') return ANTIGRAVITY_MODELS
   if (provider === 'opencode') return OPENCODE_MODELS
   if (provider === 'claude-code') return CLAUDE_MODELS
   return []
@@ -89,16 +112,33 @@ export function modelLabel(
   return hit?.label ?? value.trim()
 }
 
+const ANTIGRAVITY_LEGACY_MODELS: Record<string, string> = {
+  'gemini-2.5-flash': 'gemini-3.8-flash-high',
+  'gemini-2.5-pro': 'gemini-3.8-flash-high',
+  'gemini-3-flash': 'gemini-3.8-flash-high',
+  'gemini-3-pro': 'gemini-3.8-flash-high',
+  'gemini-2.0-flash': 'gemini-3.8-flash-high',
+  'gemini-flash': 'gemini-3.8-flash-high',
+  'gemini-pro': 'gemini-3.8-flash-high',
+  'gemini-3.8-flash': 'gemini-3.8-flash-high',
+}
+
 export function normalizeProviderModel(
   provider: AiProvider | null | undefined,
   value: string,
   models = modelsForProvider(provider),
 ) {
-  const trimmed = value.trim()
+  let trimmed = value.trim()
+  if (provider === 'antigravity') {
+    trimmed = ANTIGRAVITY_LEGACY_MODELS[trimmed.toLowerCase()] ?? trimmed
+  }
   if (!models.length) return trimmed
   if (!trimmed) return models[0].value
   const exact = models.find((m) => m.value === trimmed)
   if (exact) return exact.value
   const byLabel = models.find((m) => m.label.toLowerCase() === trimmed.toLowerCase())
-  return byLabel?.value ?? trimmed
+  if (byLabel) return byLabel.value
+  // Modelo desconhecido no catálogo → fallback seguro (evita erro do agy).
+  if (provider === 'antigravity') return models[0].value
+  return trimmed
 }

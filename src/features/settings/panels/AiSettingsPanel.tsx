@@ -26,7 +26,8 @@ export function AiSettingsPanel() {
         initial={cfg}
         onDetect={(cliPath) => ai.runDetect(providerId, cliPath)}
         onTestAuth={(cliPath) => ai.runTestAuth(providerId, cliPath)}
-        onCliLogin={(cliPath) => ai.runCliLogin(providerId, cliPath)}
+        onCliLogin={(cliPath, mode) => ai.runCliLogin(providerId, cliPath, mode)}
+        onCompleteOAuth={(code) => ai.runCompleteOAuth(providerId, code)}
         onSave={async (config) => {
           await ai.connectProvider(providerId, config)
         }}

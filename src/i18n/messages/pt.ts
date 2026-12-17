@@ -166,14 +166,26 @@ export const pt = {
   'settings.ai.detect': 'Detectar',
   'settings.ai.openLogin': 'Abrir login',
   'settings.ai.verify': 'Verificar',
-  'settings.ai.auth.ok': 'Claude Code autenticado.',
+  'settings.ai.auth.ok': 'Assistente autenticado.',
   'settings.ai.auth.hint': 'Abra o login no terminal e clique em Verificar.',
   'settings.ai.auth.opencode':
     'Autentique no terminal do OpenCode, se necessário, e use Detectar.',
+  'settings.ai.auth.antigravity':
+    'Abrir login → na Google clique em Copiar (o Questlog pega sozinho). No 1º login, prefira Abrir no terminal.',
+  'settings.ai.openTerminalLogin': 'Abrir no terminal',
+  'settings.ai.oauth.codePlaceholder': 'Ou cole o código da Google aqui',
+  'settings.ai.oauth.confirm': 'Confirmar código',
+  'settings.ai.oauth.pasteHint':
+    'Na página da Google clique em Copiar — o Questlog detecta automaticamente. Colar manual também funciona.',
+  'settings.ai.oauth.clipboardDetected': 'Código detectado na área de transferência. Confirmando…',
+  'settings.ai.oauth.confirming': 'Confirmando código…',
+  'settings.ai.oauth.verifying': 'Verificando login…',
   'settings.ai.modelHint': 'O modelo pode ser alterado no chat depois de conectar.',
   'settings.ai.saveConnection': 'Salvar conexão',
   'settings.ai.provider.claude.blurb': 'Login no navegador, modelos da Anthropic.',
   'settings.ai.provider.opencode.blurb': 'Roda no computador, com vários modelos.',
+  'settings.ai.provider.antigravity.blurb':
+    'Gemini grátis via Google (CLI agy). Mais rápido que o OpenCode.',
   'settings.ai.auth.openLogin': 'Abrir login',
   'settings.ai.saving': 'Salvando…',
 
@@ -529,6 +541,7 @@ export const pt = {
   'onboard.ai.skip': 'Continuar sem assistente',
   'onboard.ai.claude': 'Ajuda com perdíveis e dicas.',
   'onboard.ai.opencode': 'Outro assistente, no seu computador.',
+  'onboard.ai.antigravity': 'Gemini grátis com conta Google (Antigravity).',
 
   // Archived
   'archived.aria': 'Arquivados',

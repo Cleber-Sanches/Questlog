@@ -20,10 +20,16 @@ export const aiApi = {
       provider,
       cliPath: cliPath?.trim() ? cliPath : null,
     }),
-  cliLogin: (provider: AiProvider, cliPath?: string) =>
+  cliLogin: (provider: AiProvider, cliPath?: string, mode?: 'oauth' | 'terminal') =>
     invoke<AiAuthResult>('ai_cli_login', {
       provider,
       cliPath: cliPath?.trim() ? cliPath : null,
+      mode: mode ?? null,
+    }),
+  completeOAuth: (provider: AiProvider, code: string) =>
+    invoke<AiAuthResult>('ai_complete_oauth', {
+      provider,
+      code,
     }),
   listModels: (provider: AiProvider) =>
     invoke<AiModelsResult>('ai_list_models', { provider }),

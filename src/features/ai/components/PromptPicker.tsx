@@ -32,6 +32,7 @@ export type PromptPickerProps = {
 
 function formatGroupLabel(id: string) {
   if (id === 'opencode') return 'OpenCode'
+  if (id === 'antigravity' || id === 'google') return 'Google'
   return id
     .split(/[-_]/)
     .filter(Boolean)

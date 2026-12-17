@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
 pub enum AiProvider {
+    Antigravity,
     ClaudeCode,
     Opencode,
 }
@@ -17,6 +18,7 @@ pub enum AiProvider {
 impl AiProvider {
     pub fn as_str(&self) -> &'static str {
         match self {
+            Self::Antigravity => "antigravity",
             Self::ClaudeCode => "claude-code",
             Self::Opencode => "opencode",
         }
@@ -24,6 +26,7 @@ impl AiProvider {
 
     pub fn parse(value: &str) -> Option<Self> {
         match value.trim().to_ascii_lowercase().as_str() {
+            "antigravity" | "agy" | "google-antigravity" => Some(Self::Antigravity),
             "claude-code" | "claude" | "claude_code" => Some(Self::ClaudeCode),
             "opencode" | "open-code" | "open_code" => Some(Self::Opencode),
             _ => None,
@@ -32,13 +35,14 @@ impl AiProvider {
 
     pub fn default_bin(&self) -> &'static str {
         match self {
+            Self::Antigravity => "agy",
             Self::ClaudeCode => "claude",
             Self::Opencode => "opencode",
         }
     }
 
-    pub fn all() -> [Self; 2] {
-        [Self::ClaudeCode, Self::Opencode]
+    pub fn all() -> [Self; 3] {
+        [Self::Antigravity, Self::ClaudeCode, Self::Opencode]
     }
 }
 
@@ -69,6 +73,8 @@ impl Default for AiProviderConfig {
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct AiProvidersConfig {
+    #[serde(default)]
+    pub antigravity: AiProviderConfig,
     #[serde(rename = "claude-code", default)]
     pub claude_code: AiProviderConfig,
     #[serde(default)]
@@ -78,6 +84,7 @@ pub struct AiProvidersConfig {
 impl AiProvidersConfig {
     pub fn get(&self, provider: AiProvider) -> &AiProviderConfig {
         match provider {
+            AiProvider::Antigravity => &self.antigravity,
             AiProvider::ClaudeCode => &self.claude_code,
             AiProvider::Opencode => &self.opencode,
         }
@@ -85,6 +92,7 @@ impl AiProvidersConfig {
 
     pub fn get_mut(&mut self, provider: AiProvider) -> &mut AiProviderConfig {
         match provider {
+            AiProvider::Antigravity => &mut self.antigravity,
             AiProvider::ClaudeCode => &mut self.claude_code,
             AiProvider::Opencode => &mut self.opencode,
         }
@@ -136,6 +144,9 @@ pub struct AiAuthResult {
     pub ok: bool,
     pub mode: String,
     pub detail: String,
+    /// URL OAuth (Antigravity) quando o login espera um código colado no app.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub auth_url: Option<String>,
 }
 
 fn stored_api_key(conn: &Connection) -> AppResult<String> {
@@ -179,7 +190,16 @@ pub fn get_ai_settings(conn: &Connection) -> AppResult<AiSettings> {
     let active_provider = repos::get_setting(conn, "ai_active_provider")?
         .as_deref()
         .and_then(AiProvider::parse);
-    let providers = read_providers(conn)?;
+    let mut providers = read_providers(conn)?;
+    // Migra modelo Antigravity obsoleto (ex.: gemini-2.5-flash) para um ID válido do agy.
+    let before = providers.antigravity.model.clone();
+    let after = normalize_antigravity_model(&before);
+    if before.trim() != after {
+        providers.antigravity.model = after;
+        if let Ok(json) = serde_json::to_string(&providers) {
+            let _ = repos::set_setting(conn, "ai_providers_json", &json);
+        }
+    }
     let key = stored_api_key(conn)?;
     Ok(AiSettings {
         enabled,
@@ -250,12 +270,71 @@ pub fn provider_cli_path(settings: &AiSettings, provider: AiProvider) -> String 
     normalize_cli_bin(settings.providers.get(provider).cli_path.trim())
 }
 
+/// Modelos antigos salvos no app → IDs atuais do `agy models`.
+pub fn normalize_antigravity_model(model: &str) -> String {
+    let trimmed = model.trim();
+    if trimmed.is_empty() {
+        return "gemini-3.8-flash-high".into();
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    match lower.as_str() {
+        "gemini-2.5-flash" | "gemini-2.5-pro" | "gemini-3-flash" | "gemini-3-pro"
+        | "gemini-2.0-flash" | "gemini-flash" | "gemini-pro" => "gemini-3.8-flash-high".into(),
+        "gemini-3.8-flash" | "gemini-3.8-flash-high" => "gemini-3.8-flash-high".into(),
+        "gemini-3.8-flash-medium" => "gemini-3.8-flash-medium".into(),
+        "gemini-3.8-flash-low" => "gemini-3.8-flash-low".into(),
+        _ => trimmed.to_string(),
+    }
+}
+
 pub fn provider_model(settings: &AiSettings, provider: AiProvider) -> String {
-    settings.providers.get(provider).model.trim().to_string()
+    let raw = settings.providers.get(provider).model.trim().to_string();
+    match provider {
+        AiProvider::Antigravity => normalize_antigravity_model(&raw),
+        _ => raw,
+    }
+}
+
+fn prefer_absolute_bin(bin: &str) -> String {
+    let normalized = normalize_cli_bin(bin);
+    let path = std::path::Path::new(&normalized);
+    if path.is_absolute() && path.exists() {
+        return normalized;
+    }
+    // Agy: sempre preferir o install padrão (não fica no PATH do cmd).
+    if normalized.eq_ignore_ascii_case("agy") || normalized.eq_ignore_ascii_case("agy.exe") {
+        if let Ok(local) = std::env::var("LOCALAPPDATA") {
+            let candidate = std::path::PathBuf::from(local).join("agy").join("bin").join("agy.exe");
+            if candidate.exists() {
+                return candidate.to_string_lossy().into_owned();
+            }
+        }
+    }
+    normalized
 }
 
 fn try_run_version(bin: &str) -> Option<(String, String)> {
-    let mut cmd = build_cli_command(bin, &["--version"]);
+    let resolved = prefer_absolute_bin(bin);
+    // .exe absoluto: chama direto (sem cmd /C) para o detect bater com o spawn real.
+    #[cfg(windows)]
+    let mut cmd = {
+        let p = std::path::Path::new(&resolved);
+        if p.is_absolute()
+            && p.extension()
+                .and_then(|e| e.to_str())
+                .map(|e| e.eq_ignore_ascii_case("exe"))
+                .unwrap_or(false)
+            && p.exists()
+        {
+            let mut c = std::process::Command::new(&resolved);
+            c.arg("--version");
+            c
+        } else {
+            build_cli_command(&resolved, &["--version"])
+        }
+    };
+    #[cfg(not(windows))]
+    let mut cmd = build_cli_command(&resolved, &["--version"]);
     null_stdio(&mut cmd);
     apply_no_window(&mut cmd);
     let output = cmd.output().ok()?;
@@ -268,7 +347,7 @@ fn try_run_version(bin: &str) -> Option<(String, String)> {
         String::from_utf8_lossy(&output.stderr)
     };
     let version = text.lines().next().unwrap_or("").trim().to_string();
-    let path = normalize_cli_bin(bin);
+    let path = prefer_absolute_bin(&resolved);
     if version.is_empty() {
         Some((path, "ok".into()))
     } else {
@@ -283,18 +362,29 @@ pub fn detect_provider(provider: AiProvider, cli_path: &str) -> AiDetectResult {
         if !custom.is_empty() {
             list.push(custom);
         }
-        list.push(provider.default_bin().to_string());
         if cfg!(windows) {
             match provider {
+                AiProvider::Antigravity => {
+                    // Caminho absoluto primeiro — `agy` sozinho não está no PATH do cmd.
+                    if let Ok(local) = std::env::var("LOCALAPPDATA") {
+                        list.push(format!(r"{local}\agy\bin\agy.exe"));
+                    }
+                    list.push("agy.exe".into());
+                    list.push("agy".into());
+                }
                 AiProvider::ClaudeCode => {
+                    list.push(provider.default_bin().to_string());
                     list.push("claude.exe".into());
                     list.push("claude.cmd".into());
                 }
                 AiProvider::Opencode => {
+                    list.push(provider.default_bin().to_string());
                     list.push("opencode.exe".into());
                     list.push("opencode.cmd".into());
                 }
             }
+        } else {
+            list.push(provider.default_bin().to_string());
         }
         list
     };
@@ -368,6 +458,7 @@ pub fn check_claude_cli_auth(settings: &AiSettings, provider: AiProvider) -> App
             ok: true,
             mode: "cli".into(),
             detail,
+            auth_url: None,
         });
     }
 
@@ -380,6 +471,7 @@ pub fn check_claude_cli_auth(settings: &AiSettings, provider: AiProvider) -> App
         } else {
             format!("Não conectado: {snippet}")
         },
+        auth_url: None,
     })
 }
 
@@ -428,7 +520,14 @@ fn parse_claude_auth_detail(raw: &str) -> Option<String> {
 pub fn start_claude_cli_login(settings: &AiSettings, provider: AiProvider) -> AppResult<AiAuthResult> {
     let (_provider, bin) = resolve_cli_bin(settings, provider)?;
 
-    let mut cmd = build_cli_command(&bin, &["auth", "login"]);
+    let args: &[&str] = match provider {
+        AiProvider::ClaudeCode => &["auth", "login"],
+        // Antigravity: sessão interativa pede login Google na primeira vez.
+        AiProvider::Antigravity => &[],
+        AiProvider::Opencode => &[],
+    };
+
+    let mut cmd = build_cli_command(&bin, args);
     cmd.stdin(std::process::Stdio::inherit())
         .stdout(std::process::Stdio::inherit())
         .stderr(std::process::Stdio::inherit());
@@ -440,7 +539,13 @@ pub fn start_claude_cli_login(settings: &AiSettings, provider: AiProvider) -> Ap
     Ok(AiAuthResult {
         ok: true,
         mode: "cli-login".into(),
-        detail: "Login aberto no terminal. Depois de autenticar, clique em Verificar.".into(),
+        detail: match provider {
+            AiProvider::Antigravity => {
+                "Terminal do Antigravity aberto. Faça login com a Google e depois Detectar.".into()
+            }
+            _ => "Login aberto no terminal. Depois de autenticar, clique em Verificar.".into(),
+        },
+        auth_url: None,
     })
 }
 
@@ -453,6 +558,7 @@ pub fn test_claude_api_key(api_key: &str) -> AppResult<AiAuthResult> {
             ok: false,
             mode: "api-key".into(),
             detail: "Informe a Anthropic API key.".into(),
+            auth_url: None,
         });
     }
     if !(key.starts_with("sk-ant-") || key.starts_with("sk-")) {
@@ -460,6 +566,7 @@ pub fn test_claude_api_key(api_key: &str) -> AppResult<AiAuthResult> {
             ok: false,
             mode: "api-key".into(),
             detail: "A chave não parece uma Anthropic API key (sk-ant-…).".into(),
+            auth_url: None,
         });
     }
 
@@ -476,6 +583,7 @@ pub fn test_claude_api_key(api_key: &str) -> AppResult<AiAuthResult> {
             ok: true,
             mode: "api-key".into(),
             detail: "Anthropic API key válida.".into(),
+            auth_url: None,
         });
     }
 
@@ -486,5 +594,6 @@ pub fn test_claude_api_key(api_key: &str) -> AppResult<AiAuthResult> {
         ok: false,
         mode: "api-key".into(),
         detail: format!("Anthropic recusou a chave ({status}): {snippet}"),
+        auth_url: None,
     })
 }

@@ -44,6 +44,7 @@ const STEP_META: Record<Step, { labelKey: MessageKey; titleKey: MessageKey; lead
   }
 
 const AI_BLURB: Record<AiProvider, MessageKey> = {
+  antigravity: 'onboard.ai.antigravity',
   'claude-code': 'onboard.ai.claude',
   opencode: 'onboard.ai.opencode',
 }
@@ -89,7 +90,8 @@ export function OnboardingFlow({ onComplete }: { onComplete: () => Promise<void>
         initial={cfg}
         onDetect={(cliPath) => ai.runDetect(providerId, cliPath)}
         onTestAuth={(cliPath) => ai.runTestAuth(providerId, cliPath)}
-        onCliLogin={(cliPath) => ai.runCliLogin(providerId, cliPath)}
+        onCliLogin={(cliPath, mode) => ai.runCliLogin(providerId, cliPath, mode)}
+        onCompleteOAuth={(code) => ai.runCompleteOAuth(providerId, code)}
         onSave={async (config) => {
           const saved = await ai.connectProvider(providerId, config)
           if (saved && !saved.enabled) {

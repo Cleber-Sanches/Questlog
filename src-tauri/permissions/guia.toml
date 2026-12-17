@@ -37,6 +37,7 @@ commands.allow = [
   "ai_detect_cli",
   "ai_test_auth",
   "ai_cli_login",
+  "ai_complete_oauth",
   "ai_chat_turn",
   "ai_enrich_guide",
   "media_get_root",

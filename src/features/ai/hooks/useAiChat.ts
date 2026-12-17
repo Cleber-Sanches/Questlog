@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { listen } from '@tauri-apps/api/event'
 import { aiApi } from '@/features/ai/api'
-import { findProvider } from '@/features/ai/providers'
+import { findProvider, normalizeProviderModel } from '@/features/ai/providers'
 import { useAppData } from '@/app/providers/AppDataProvider'
 import { useRouter } from '@/app/router'
 import type { AiChatMessage, AiProvider, AiSettings } from '@/types/ai'
@@ -110,9 +110,9 @@ function snapshotThinking(steps: ChatStep[], t0: number): ThinkingSnapshot | und
 
 function modelForProvider(settings: AiSettings, provider: AiProvider | null) {
   if (!provider) return ''
-  const saved = settings.providers[provider]?.model?.trim()
-  if (saved) return saved
-  return findProvider(provider)?.modelPlaceholder ?? ''
+  const saved = settings.providers[provider]?.model?.trim() ?? ''
+  const fallback = findProvider(provider)?.modelPlaceholder ?? ''
+  return normalizeProviderModel(provider, saved || fallback)
 }
 
 export function useAiChat() {
@@ -194,8 +194,9 @@ export function useAiChat() {
 
   const persistModel = useCallback(async () => {
     if (!chatProvider) return chatModel
-    const trimmed = chatModel.trim()
+    const trimmed = normalizeProviderModel(chatProvider, chatModel)
     if (!trimmed) return chatModel
+    if (trimmed !== chatModel) setChatModel(trimmed)
     const current = aiSettings.providers[chatProvider]?.model?.trim() ?? ''
     if (trimmed === current) return trimmed
 

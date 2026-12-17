@@ -1,3 +1,4 @@
+use crate::ai::antigravity_auth::PendingAntigravityAuth;
 use crate::ai::cancel::AiJobControl;
 use parking_lot::Mutex;
 use rusqlite::Connection;
@@ -10,6 +11,8 @@ pub struct AppState {
     pub app_data_dir: PathBuf,
     pub last_backup_request: Mutex<Option<Instant>>,
     pub ai_job: AiJobControl,
+    /// Processo `agy -p` aguardando o código OAuth colado no app.
+    pub pending_antigravity_auth: Mutex<Option<PendingAntigravityAuth>>,
 }
 
 impl AppState {
@@ -19,6 +22,7 @@ impl AppState {
             app_data_dir,
             last_backup_request: Mutex::new(None),
             ai_job: AiJobControl::new(),
+            pending_antigravity_auth: Mutex::new(None),
         })
     }
 

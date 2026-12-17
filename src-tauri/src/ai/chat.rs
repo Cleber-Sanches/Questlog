@@ -1647,11 +1647,17 @@ pub fn chat_turn(
         Some(game_name),
     );
 
-    let model = model_override
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(|s| s.to_string())
-        .unwrap_or_else(|| provider_model(settings, provider));
+    let model = {
+        let raw = model_override
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(|s| s.to_string())
+            .unwrap_or_else(|| provider_model(settings, provider));
+        match provider {
+            AiProvider::Antigravity => crate::ai::settings::normalize_antigravity_model(&raw),
+            _ => raw,
+        }
+    };
 
     emit(
         progress,
@@ -1707,6 +1713,11 @@ pub fn chat_turn(
                 plan = detect_intent(seed);
             }
         }
+    }
+    // Antigravity headless: sem web/tools — senão o agy gasta minutos no jetski.
+    if provider == AiProvider::Antigravity {
+        plan.agentic = false;
+        plan.effort = "low";
     }
     emit_event(
         progress,

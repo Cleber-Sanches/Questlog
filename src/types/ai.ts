@@ -1,4 +1,4 @@
-export type AiProvider = 'claude-code' | 'opencode'
+export type AiProvider = 'claude-code' | 'opencode' | 'antigravity'
 
 export interface AiProviderConfig {
   cliPath: string
@@ -30,6 +30,8 @@ export interface AiAuthResult {
   ok: boolean
   mode: string
   detail: string
+  /** Presente no fluxo OAuth do Antigravity (colar código no app). */
+  authUrl?: string | null
 }
 
 export interface EnrichResult {
@@ -72,6 +74,7 @@ export const EMPTY_PROVIDER_CONFIG: AiProviderConfig = {
 export const EMPTY_PROVIDERS: AiProvidersConfig = {
   'claude-code': { ...EMPTY_PROVIDER_CONFIG },
   opencode: { ...EMPTY_PROVIDER_CONFIG },
+  antigravity: { ...EMPTY_PROVIDER_CONFIG },
 }
 
 export const EMPTY_AI_SETTINGS: AiSettings = {

@@ -161,14 +161,26 @@ export const en = {
   'settings.ai.detect': 'Detect',
   'settings.ai.openLogin': 'Open login',
   'settings.ai.verify': 'Verify',
-  'settings.ai.auth.ok': 'Claude Code authenticated.',
+  'settings.ai.auth.ok': 'Assistant authenticated.',
   'settings.ai.auth.hint': 'Open login in the terminal, then click Verify.',
   'settings.ai.auth.opencode':
     'Sign in via the OpenCode terminal if needed, then use Detect.',
+  'settings.ai.auth.antigravity':
+    'Open login → on Google click Copy (Questlog picks it up). For first login, prefer Open in terminal.',
+  'settings.ai.openTerminalLogin': 'Open in terminal',
+  'settings.ai.oauth.codePlaceholder': 'Or paste the Google code here',
+  'settings.ai.oauth.confirm': 'Confirm code',
+  'settings.ai.oauth.pasteHint':
+    'On the Google page click Copy — Questlog detects it automatically. Manual paste also works.',
+  'settings.ai.oauth.clipboardDetected': 'Code detected on clipboard. Confirming…',
+  'settings.ai.oauth.confirming': 'Confirming code…',
+  'settings.ai.oauth.verifying': 'Verifying login…',
   'settings.ai.modelHint': 'You can change the model in chat after connecting.',
   'settings.ai.saveConnection': 'Save connection',
   'settings.ai.provider.claude.blurb': 'Browser login, Anthropic models.',
   'settings.ai.provider.opencode.blurb': 'Runs on your computer, with several models.',
+  'settings.ai.provider.antigravity.blurb':
+    'Free Gemini via Google (agy CLI). Faster than OpenCode.',
   'settings.ai.auth.openLogin': 'Open login',
   'settings.ai.saving': 'Saving…',
 
@@ -514,6 +526,7 @@ export const en = {
   'onboard.ai.skip': 'Continue without assistant',
   'onboard.ai.claude': 'Helps with missables and tips.',
   'onboard.ai.opencode': 'Another assistant, on your computer.',
+  'onboard.ai.antigravity': 'Free Gemini with a Google account (Antigravity).',
 
   'archived.aria': 'Archived',
   'archived.search.placeholder': 'Filter archived…',

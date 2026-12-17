@@ -216,6 +216,8 @@ pub(crate) fn run_cli_with_options(
     use crate::ai::cli::run_cli_with_prompt_file_job_tick;
 
     let mut args: Vec<String> = Vec::new();
+    // Antigravity: o prompt vai em `-p "…"`, não no stdin.
+    let mut stdin_prompt = prompt;
     match provider {
         AiProvider::ClaudeCode => {
             args.push("-p".into());
@@ -239,6 +241,31 @@ pub(crate) fn run_cli_with_options(
                 args.push("--no-session-persistence".into());
             }
         }
+        AiProvider::Antigravity => {
+            // Headless só-texto: NÃO usar --dangerously-skip-permissions (vira agente
+            // de código e estoura 3min). Bloqueia tools via --settings + prompt.
+            use crate::ai::cli::{ensure_agy_headless_settings, wrap_agy_text_only_prompt};
+            let settings_path = ensure_agy_headless_settings();
+            let wrapped = wrap_agy_text_only_prompt(prompt);
+            args.push("-p".into());
+            args.push(wrapped);
+            args.push("--output-format".into());
+            args.push("text".into());
+            args.push("--print-timeout".into());
+            args.push("90s".into());
+            args.push("--effort".into());
+            args.push("low".into());
+            args.push("--settings".into());
+            args.push(settings_path.to_string_lossy().into_owned());
+            let model_id = crate::ai::settings::normalize_antigravity_model(model);
+            if !model_id.is_empty() {
+                args.push("--model".into());
+                args.push(model_id);
+            }
+            args.push("--mode".into());
+            args.push("plan".into());
+            stdin_prompt = "";
+        }
         AiProvider::Opencode => {
             args.push("run".into());
             if !model.trim().is_empty() {
@@ -250,7 +277,7 @@ pub(crate) fn run_cli_with_options(
 
     let arg_refs: Vec<&str> = args.iter().map(|s| s.as_str()).collect();
     let (code, stdout, stderr) =
-        run_cli_with_prompt_file_job_tick(bin, &arg_refs, prompt, api_key, job, on_tick)
+        run_cli_with_prompt_file_job_tick(bin, &arg_refs, stdin_prompt, api_key, job, on_tick)
             .map_err(AppError::Message)?;
 
     if code != 0 && stdout.trim().is_empty() {
@@ -265,6 +292,9 @@ pub(crate) fn run_cli_with_options(
         let hint = match provider {
             AiProvider::Opencode => {
                 "OpenCode não devolveu texto. Atualize o CLI (`opencode upgrade`) e confira o modelo/provedor (`opencode providers`)."
+            }
+            AiProvider::Antigravity => {
+                "Antigravity não devolveu texto. Instale o CLI `agy`, rode `agy` uma vez para logar na Google, e tente de novo."
             }
             AiProvider::ClaudeCode => {
                 "CLI retornou saída vazia. Confirme a autenticação (Conectar) nas Configurações."
@@ -285,6 +315,9 @@ fn format_cli_failure(bin: &str, provider: &AiProvider, code: i32, stderr: &str)
         AiProvider::Opencode => format!(
             "CLI {bin} falhou (exit {code}). O modelo free do OpenCode pode estar fora do ar — tente de novo ou troque o modelo."
         ),
+        AiProvider::Antigravity => format!(
+            "CLI {bin} falhou (exit {code}). Confirme o login Google (`agy`) e se o CLI está instalado."
+        ),
         AiProvider::ClaudeCode => format!("CLI {bin} falhou (exit {code})."),
     }
 }
@@ -293,6 +326,15 @@ fn humanize_cli_stderr(raw: &str) -> String {
     let cleaned = strip_cli_noise(raw);
     if cleaned.is_empty() {
         return String::new();
+    }
+    let lower = cleaned.to_ascii_lowercase();
+    if lower.contains("deadline_exceeded") || lower.contains("print timeout") {
+        return "O Antigravity demorou demais. Tente de novo com um pedido mais curto, ou use outro modelo (Flash Low).".into();
+    }
+    if lower.contains("headless mode cannot prompt")
+        || (lower.contains("jetski") && lower.contains("no output produced"))
+    {
+        return "O Antigravity tentou usar ferramenta no modo headless. Tente de novo.".into();
     }
     // OpenCode: {"name":"UnknownError","data":{"message":"Unexpected server error..."}}
     if let Some(msg) = extract_json_error_message(&cleaned) {

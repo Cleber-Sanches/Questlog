@@ -340,12 +340,114 @@ fn list_claude_models(settings: &AiSettings, conn: &Connection) -> AppResult<AiM
     })
 }
 
+fn antigravity_alias_models() -> Vec<AiModelItem> {
+    [
+        ("gemini-3.8-flash-high", "Gemini 3.8 Flash (High)", "google"),
+        ("gemini-3.8-flash-medium", "Gemini 3.8 Flash (Medium)", "google"),
+        ("gemini-3.8-flash-low", "Gemini 3.8 Flash (Low)", "google"),
+        ("claude-sonnet-4-6", "Claude Sonnet 4.6", "anthropic"),
+        ("claude-opus-4-6-thinking", "Claude Opus 4.6 (Thinking)", "anthropic"),
+        ("gpt-oss-120b-medium", "GPT-OSS 120B (Medium)", "openai"),
+    ]
+    .into_iter()
+    .map(|(id, name, provider)| AiModelItem {
+        id: id.into(),
+        name: name.into(),
+        provider: provider.into(),
+    })
+    .collect()
+}
+
+fn list_antigravity_models(settings: &AiSettings) -> AppResult<AiModelsResult> {
+    let (_provider, bin) = resolve_cli_bin(settings, AiProvider::Antigravity)?;
+    // Preferência: `agy models` quando existir; senão aliases estáveis.
+    if let Ok((code, stdout, stderr)) = {
+        let mut cmd = if crate::ai::cli::is_agy_bin(&bin) && std::path::Path::new(&bin).is_absolute()
+        {
+            let mut c = std::process::Command::new(&bin);
+            c.arg("models");
+            c
+        } else {
+            crate::ai::cli::build_cli_command(&bin, &["models"])
+        };
+        crate::ai::cli::null_stdio(&mut cmd);
+        crate::ai::cli::apply_no_window(&mut cmd);
+        crate::ai::cli::apply_agy_workspace(&mut cmd, &bin);
+        cmd.output()
+            .map(|o| {
+                (
+                    o.status.code().unwrap_or(1),
+                    String::from_utf8_lossy(&o.stdout).to_string(),
+                    String::from_utf8_lossy(&o.stderr).to_string(),
+                )
+            })
+            .map_err(|_| ())
+    } {
+        let text = if !stdout.trim().is_empty() {
+            stdout
+        } else {
+            stderr
+        };
+        if code == 0 {
+            let mut models = Vec::new();
+            for line in text.lines() {
+                let line = line.trim();
+                if line.is_empty() || line.to_ascii_lowercase().starts_with("fetching") {
+                    continue;
+                }
+                let mut parts = line.split('\t');
+                let id = parts
+                    .next()
+                    .unwrap_or("")
+                    .split_whitespace()
+                    .next()
+                    .unwrap_or("")
+                    .trim()
+                    .trim_matches(|c| c == '*' || c == '-' || c == '•')
+                    .to_string();
+                if id.is_empty() || id.eq_ignore_ascii_case("model") {
+                    continue;
+                }
+                let label = parts.next().unwrap_or("").trim();
+                let provider = if id.contains("claude") {
+                    "anthropic"
+                } else if id.contains("gpt") {
+                    "openai"
+                } else {
+                    "google"
+                };
+                models.push(AiModelItem {
+                    name: if label.is_empty() {
+                        id.clone()
+                    } else {
+                        label.to_string()
+                    },
+                    provider: provider.into(),
+                    id,
+                });
+            }
+            if !models.is_empty() {
+                return Ok(AiModelsResult {
+                    models,
+                    source: "cli".into(),
+                });
+            }
+        }
+    }
+
+    Ok(AiModelsResult {
+        models: antigravity_alias_models(),
+        source: "cli-aliases".into(),
+    })
+}
+
 pub fn list_provider_models(
     settings: &AiSettings,
     conn: &Connection,
     provider: AiProvider,
 ) -> AppResult<AiModelsResult> {
     match provider {
+        AiProvider::Antigravity => list_antigravity_models(settings),
         AiProvider::Opencode => list_opencode_models(settings),
         AiProvider::ClaudeCode => list_claude_models(settings, conn),
     }

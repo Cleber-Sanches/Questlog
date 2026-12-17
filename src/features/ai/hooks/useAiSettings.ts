@@ -112,11 +112,32 @@ export function useAiSettings() {
   )
 
   const runCliLogin = useCallback(
-    async (provider: AiProvider, cliPath: string): Promise<AiAuthResult | null> => {
+    async (
+      provider: AiProvider,
+      cliPath: string,
+      mode?: 'oauth' | 'terminal',
+    ): Promise<AiAuthResult | null> => {
       setLoggingIn(true)
       try {
-        const res = await aiApi.cliLogin(provider, cliPath)
-        toast(res.detail, 'success')
+        const res = await aiApi.cliLogin(provider, cliPath, mode)
+        toast(res.detail, res.ok ? 'success' : 'error')
+        return res
+      } catch (err) {
+        toast(String(err), 'error')
+        return null
+      } finally {
+        setLoggingIn(false)
+      }
+    },
+    [toast],
+  )
+
+  const runCompleteOAuth = useCallback(
+    async (provider: AiProvider, code: string): Promise<AiAuthResult | null> => {
+      setLoggingIn(true)
+      try {
+        const res = await aiApi.completeOAuth(provider, code)
+        toast(res.detail, res.ok ? 'success' : 'error')
         return res
       } catch (err) {
         toast(String(err), 'error')
@@ -205,6 +226,7 @@ export function useAiSettings() {
     runDetect,
     runTestAuth,
     runCliLogin,
+    runCompleteOAuth,
     connectProvider,
     disconnectProvider,
     setProviderEnabled,

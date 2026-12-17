@@ -1,3 +1,7 @@
+use crate::ai::antigravity_auth::{
+    check_antigravity_auth, complete_antigravity_oauth, start_antigravity_oauth,
+    start_antigravity_terminal_login,
+};
 use crate::ai::{
     chat_turn, check_claude_cli_auth, detect_provider, effective_provider, enrich_guide_with_data,
     get_ai_settings, list_provider_models, provider_cli_path, resolve_api_key, save_ai_settings,
@@ -62,6 +66,9 @@ pub fn ai_test_auth(
 
     match provider {
         AiProvider::ClaudeCode => check_claude_cli_auth(&settings, provider),
+        AiProvider::Antigravity => {
+            check_antigravity_auth(&settings, &provider_cli_path(&settings, provider))
+        }
         AiProvider::Opencode => {
             let detect = detect_provider(provider, &provider_cli_path(&settings, provider));
             Ok(AiAuthResult {
@@ -80,6 +87,7 @@ pub fn ai_test_auth(
                         .error
                         .unwrap_or_else(|| "OpenCode não encontrado.".into())
                 },
+                auth_url: None,
             })
         }
     }
@@ -90,18 +98,50 @@ pub fn ai_cli_login(
     state: tauri::State<'_, Arc<AppState>>,
     provider: String,
     cli_path: Option<String>,
+    mode: Option<String>,
 ) -> AppResult<AiAuthResult> {
     let provider = AiProvider::parse(&provider)
         .ok_or_else(|| AppError::Message("Provedor inválido.".into()))?;
     let conn = state.db.lock();
     let settings = with_provider_cli(get_ai_settings(&conn)?, provider, cli_path);
     drop(conn);
-    if provider != AiProvider::ClaudeCode {
+    match provider {
+        AiProvider::ClaudeCode => start_claude_cli_login(&settings, provider),
+        AiProvider::Antigravity => {
+            let prefer_terminal = mode
+                .as_deref()
+                .map(|m| m.eq_ignore_ascii_case("terminal") || m.eq_ignore_ascii_case("cli-login"))
+                .unwrap_or(false);
+            if prefer_terminal {
+                start_antigravity_terminal_login(&settings, &provider_cli_path(&settings, provider))
+            } else {
+                start_antigravity_oauth(
+                    &**state,
+                    &settings,
+                    &provider_cli_path(&settings, provider),
+                )
+            }
+        }
+        AiProvider::Opencode => Err(AppError::Message(
+            "Conectar via CLI só está disponível para Claude Code e Antigravity.".into(),
+        )),
+    }
+}
+
+#[tauri::command]
+pub fn ai_complete_oauth(
+    state: tauri::State<'_, Arc<AppState>>,
+    provider: String,
+    code: String,
+) -> AppResult<AiAuthResult> {
+    let provider = AiProvider::parse(&provider)
+        .ok_or_else(|| AppError::Message("Provedor inválido.".into()))?;
+    if provider != AiProvider::Antigravity {
         return Err(AppError::Message(
-            "Conectar via CLI só está disponível para Claude Code.".into(),
+            "Colar código OAuth só está disponível para Antigravity.".into(),
         ));
     }
-    start_claude_cli_login(&settings, provider)
+    complete_antigravity_oauth(&**state, &code)
 }
 
 #[tauri::command]

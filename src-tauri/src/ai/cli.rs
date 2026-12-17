@@ -59,6 +59,65 @@ pub fn apply_no_window(cmd: &mut Command) {
     let _ = cmd;
 }
 
+/// Pasta neutra para o `agy` headless: no cwd do projeto o agente fica listando arquivos
+/// e estoura o print-timeout em vez de responder o chat.
+pub fn agy_workspace_dir() -> PathBuf {
+    if let Ok(local) = std::env::var("LOCALAPPDATA") {
+        return PathBuf::from(local).join("Questlog").join("agy-workspace");
+    }
+    std::env::temp_dir().join("questlog-agy-workspace")
+}
+
+pub fn is_agy_bin(bin: &str) -> bool {
+    let name = Path::new(bin)
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or(bin);
+    name.eq_ignore_ascii_case("agy")
+}
+
+pub fn apply_agy_workspace(cmd: &mut Command, bin: &str) {
+    if !is_agy_bin(bin) {
+        return;
+    }
+    let dir = agy_workspace_dir();
+    let _ = std::fs::create_dir_all(&dir);
+    cmd.current_dir(&dir);
+}
+
+/// Settings só para o Questlog: bloqueia tools. Sem isso, `--dangerously-skip-permissions`
+/// faz o agy explorar o disco até estourar o print-timeout.
+pub fn ensure_agy_headless_settings() -> PathBuf {
+    let dir = agy_workspace_dir();
+    let _ = std::fs::create_dir_all(&dir);
+    let path = dir.join("questlog-headless-settings.json");
+    let body = r#"{
+  "toolPermission": "request-review",
+  "permissions": {
+    "deny": [
+      "command(*)",
+      "write_file(*)",
+      "unsandboxed(*)",
+      "mcp(*)",
+      "execute_url(*)",
+      "read_url(*)",
+      "read_file(*)"
+    ]
+  }
+}
+"#;
+    let _ = std::fs::write(&path, body);
+    path
+}
+
+pub fn wrap_agy_text_only_prompt(prompt: &str) -> String {
+    format!(
+        "[Questlog] Responda SÓ com texto (ou o JSON pedido). \
+         NÃO use ferramentas, shell, arquivos, browser nem internet. \
+         Use apenas o conteúdo deste prompt.\n\n{prompt}"
+    )
+}
+
 pub fn apply_new_console(cmd: &mut Command) {
     #[cfg(windows)]
     {
@@ -226,6 +285,17 @@ pub fn run_cli_with_prompt_file_job_tick(
     result
 }
 
+fn is_windows_exe_path(bin: &str) -> bool {
+    let path = Path::new(bin);
+    path.is_absolute()
+        && path
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(|e| e.eq_ignore_ascii_case("exe"))
+            .unwrap_or(false)
+        && path.exists()
+}
+
 fn run_cli_with_prompt_path(
     bin: &str,
     args: &[&str],
@@ -240,6 +310,33 @@ fn run_cli_with_prompt_path(
 
     #[cfg(windows)]
     {
+        // .exe absoluto (ex.: agy): spawn direto — evita PATH do cmd e quoting do .bat.
+        if is_windows_exe_path(bin) {
+            let feed_stdin = prompt_path
+                .metadata()
+                .map(|m| m.len() > 3) // > BOM UTF-8
+                .unwrap_or(false);
+            let mut cmd = Command::new(bin);
+            cmd.args(args);
+            if feed_stdin {
+                let file =
+                    File::open(prompt_path).map_err(|e| format!("Falha ao ler prompt: {e}"))?;
+                cmd.stdin(Stdio::from(file));
+            } else {
+                cmd.stdin(Stdio::null());
+            }
+            cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
+            apply_no_window(&mut cmd);
+            apply_agy_workspace(&mut cmd, bin);
+            if !api_key.trim().is_empty() {
+                cmd.env("ANTHROPIC_API_KEY", api_key.trim());
+            }
+            let child = cmd
+                .spawn()
+                .map_err(|e| format!("Falha ao executar {bin}: {e}"))?;
+            return wait_child_cancellable(child, job, on_tick);
+        }
+
         let runner = write_windows_runner(bin, args, prompt_path)?;
         let mut cmd = Command::new("cmd.exe");
         cmd.arg("/D");

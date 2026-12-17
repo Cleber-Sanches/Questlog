@@ -155,6 +155,7 @@ pub fn run() {
             commands::ai::ai_detect_cli,
             commands::ai::ai_test_auth,
             commands::ai::ai_cli_login,
+            commands::ai::ai_complete_oauth,
             commands::ai::ai_list_models,
             commands::ai::ai_chat_turn,
             commands::ai::ai_chat_cancel,

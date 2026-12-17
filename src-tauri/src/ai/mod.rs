@@ -1,3 +1,4 @@
+pub mod antigravity_auth;
 pub mod cancel;
 pub mod chat;
 pub mod cli;
